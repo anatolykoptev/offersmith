@@ -17,13 +17,13 @@ Tool: `${CLAUDE_PLUGIN_ROOT}/offersmith` (installed as the CLI `offersmith`; `ho
    - `add the other form`: write `Model Context Protocol (MCP)` once, not twice.
    - `use in a role bullet`: move the claim from Skills into the role where the master shows it.
    - Stuffing fixes: cut repetitions.
-5. **Re-render, re-run.** Repeat 2 to 4 until parse is all PASS and required coverage stops improving between two runs (gain under 3 points) or only `gap` and `REJECTED` items remain.
-6. **Report** to the candidate: parse verdict, required coverage before and after, the remaining gaps (genuine, not to be added), the knock-outs that need the candidate's own answer, and the advisory AI grade labelled advisory.
+5. **Re-render, re-run.** Repeat 2 to 4 until parse is all PASS and the verdict stops improving between two runs (a qualification moving from not met to shown) or only `gap` and `REJECTED` items remain.
+6. **Report** to the candidate: parse verdict, the qualification verdict before and after, the remaining gaps (genuine, not to be added), the knock-outs that need the candidate's own answer, and the advisory AI grade labelled advisory.
 
 ## Boundaries
 
 - Never add a claim, number, title, client or tool that is not in the usable part of the master. A word match in the master is not proof: read the quoted line. Gap items and "not supported by master" items are not added until the master records them as true.
 - Never stuff: no term more than 3 times, no invisible text, no keyword dumps outside Skills.
-- The AI grade and the coverage percent compare versions of one resume against one posting. They are not a shortlisting probability; never present them as one.
+- The qualification band and the AI grade are structured opinions about one resume against one posting. They are not a shortlisting probability; never present them as one.
 - Knock-outs (years, degree, location, clearance, work authorization) are the candidate's truthful answers: surface them, never "fix" them in the resume.
 - The LLM layers run sandboxed through the `claude` CLI; if the tool says the sandbox self-check failed, use `--no-llm` and say so rather than working around it. Only those calls leave the machine.

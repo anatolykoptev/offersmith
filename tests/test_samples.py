@@ -179,8 +179,9 @@ def test_cli_reports_the_median_and_the_range_of_required_coverage(tmp_path, fak
     assert c["required_range"] == [min(c["required_samples"]), max(c["required_samples"])]
     lo, hi = c["required_range"]
     assert c["required_median"] == round(sorted(c["required_samples"])[2])
-    assert f"{c['required_median']}% median (range {lo}-{hi}% over 5 extracted term lists" in md
-    assert "true additions are made (not a ceiling)" in md and "up to" not in md.split("## Top fixes")[0]
+    assert c["required_median"] is not None and lo <= c["required_median"] <= hi              # the numbers stay in report.json ...
+    head = md.split("**Verdict")[1].split("## Top fixes")[0]
+    assert "%" not in head and "median" not in head and "not a ceiling" not in md              # ... and are not printed in the report
 
 
 def test_report_prices_the_true_additions_not_the_current_coverage(tmp_path, fake_claude, monkeypatch):
@@ -190,7 +191,8 @@ def test_report_prices_the_true_additions_not_the_current_coverage(tmp_path, fak
     d, md = go(tmp_path, "--master", str(master))
     c = d["coverage"]
     assert c["required_achievable"] > c["required"]
-    assert f"{c['required_achievable']}% if the listed true additions are made" in md
+    rows = md.split("## Recruiter search terms")[1].split("## ")[0]
+    assert "| Kafka |" in rows and "TRUE, ADD IT" in rows and "true additions are made" not in md   # the term is listed, no percent
 
 
 def test_no_llm_ignores_samples(tmp_path, fake_claude):

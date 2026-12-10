@@ -225,7 +225,7 @@ def test_report_lists_soft_separately_and_asks_the_candidate_about_absent_hard_t
     assert "Tableau" in d["ask_candidate"] and not any(x in d["ask_candidate"] for x in ("Stakeholder Management", "Model Context Protocol"))
     md = (out / "report.md").read_text()
     assert "## Soft requirements" in md and "## Ask the candidate" in md
-    hard_rows = md.split("## Hard requirements")[1].split("## Soft")[0]
+    hard_rows = md.split("## Recruiter search terms")[1].split("## Soft")[0]
     assert "Stakeholder Management" not in hard_rows
 
 

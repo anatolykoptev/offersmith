@@ -13,34 +13,89 @@ class H:
     checks: list = []
 
 
-def verdict(cov, kos=()):
-    return score.verdict(H(), cov, list(kos), None)["label"]
+class HFail(H):
+    class C:
+        status, title = "FAIL", "Contact in header"
+    checks = [C()]
 
 
-@pytest.mark.parametrize("cov,label", [
-    ({"required": 80}, "STRONG MATCH"),
-    ({"required": 79}, "MODERATE MATCH"),
-    ({"required": 60}, "MODERATE MATCH"),
-    ({"required": 59}, "WEAK MATCH"),
-    ({"required": 0}, "WEAK MATCH"),
-    ({"required": None, "overall": 40}, "NO REQUIRED KEYWORDS"),
-    ({"required": None, "overall": None}, "NO REQUIREMENTS FOUND"),
-    ({"required": 95, "required_median": 50}, "WEAK MATCH"),      # the median over the term lists decides, not one list
+def row(i, text, status, level="basic", screenable=True):
+    return {"id": i, "text": text, "level": level, "screenable": screenable, "status": status}
+
+
+def p3(band, *rows):
+    return {"band": band, "rows": list(rows)}
+
+
+AB = p3("A/B band", row("c1", "Python", "met"))
+CD = p3("C/D band", row("c1", "Python", "met"), row("c2", "Kubernetes", "not_met"), row("c3", "Terraform", "not_met"),
+        row("c4", "Go", "not_met"), row("c5", "Rust", "not_met"), row("c6", "Nice to have", "not_met", level="preferred"))
+UNCLEAR = p3("band undecided", row("c1", "Python", "met"), row("c2", "Kubernetes", "partial"), row("c3", "Terraform", "undecided"))
+RISK = {"kind": "degree", "status": "risk", "note": "no degree", "requirement": "x"}
+
+
+def verdict(p, kos=(), h=None):
+    return score.verdict(h or H(), list(kos), p, None)
+
+
+@pytest.mark.parametrize("p,label", [
+    (AB, "QUALIFICATIONS SHOWN"),
+    (CD, "QUALIFICATIONS MISSING"),
+    (UNCLEAR, "QUALIFICATIONS UNCLEAR"),
+    ({"skipped": "--no-llm"}, "PARSE OK, NOT GRADED"),
+    ({"error": "criteria step failed: x"}, "PARSE OK, NOT GRADED"),
+    (None, "PARSE OK, NOT GRADED"),
 ])
-def test_verdict_thresholds(cov, label):
-    assert verdict(cov) == label
+def test_verdict_label_follows_the_p3_band(p, label):
+    assert verdict(p)["label"] == label
 
 
-def test_a_knockout_risk_outranks_a_strong_match():
-    assert verdict({"required": 95}, [{"kind": "degree", "status": "risk", "note": "no degree", "requirement": "x"}]) == "KNOCK-OUT RISK"
+def test_verdict_names_the_basic_criteria_behind_the_band():
+    v = verdict(CD)
+    assert v["band"] == "C/D band"
+    assert all(t in v["why"] for t in ("Kubernetes", "Terraform", "Go")) and "Rust" not in v["why"] and "Nice to have" not in v["why"]   # up to 3, basic only
+    w = verdict(UNCLEAR)["why"]
+    assert "Kubernetes" in w and "Terraform" in w and "Python" not in w
+    assert "--no-llm" in verdict({"skipped": "--no-llm"})["why"] and "criteria step failed" in verdict({"error": "criteria step failed: x"})["why"]
+    assert verdict({"skipped": "--no-llm"})["band"] is None
+
+
+def test_parse_fail_outranks_a_qualification_band():
+    assert verdict(CD, h=HFail())["label"] == "FIX PARSING FIRST" and verdict(AB, h=HFail())["label"] == "FIX PARSING FIRST"
+
+
+def test_a_knockout_risk_outranks_an_ab_band():
+    assert verdict(AB, [RISK])["label"] == "KNOCK-OUT RISK"
 
 
 @pytest.mark.parametrize("status", ["review", "unknown"])
-def test_strong_keywords_do_not_make_a_strong_match_while_the_years_gate_is_open(status):
+def test_ab_band_is_held_while_the_years_gate_is_open(status):
     ko = {"kind": "years", "status": status, "requirement": "5+ years software development", "note": "cannot tell"}
-    assert verdict({"required": 95}, [ko]) == "STRONG KEYWORDS, YEARS GATE TO CHECK"
-    assert verdict({"required": 70}, [ko]) == "MODERATE MATCH"                      # only the STRONG label is held back
-    assert verdict({"required": 95}, [{**ko, "status": "ok"}]) == "STRONG MATCH"
+    assert verdict(AB, [ko])["label"] == "QUALIFICATIONS SHOWN, YEARS TO CHECK"
+    assert verdict(CD, [ko])["label"] == "QUALIFICATIONS MISSING"                      # only the SHOWN label is held back
+    assert verdict(AB, [{**ko, "status": "ok"}])["label"] == "QUALIFICATIONS SHOWN"
+
+
+def test_not_graded_reasons_are_distinct():
+    ran = {"band": "no basic screenable criteria", "rows": []}
+    assert verdict(ran)["label"] == "PARSE OK, NOT GRADED" and "no basic screenable criterion" in verdict(ran)["why"]
+    assert "did not run" not in verdict(ran)["why"] and "failed" in verdict({"error": "boom"})["why"] and "skipped" in verdict({"skipped": "--no-llm"})["why"]
+
+
+def test_a_qualification_fix_never_certifies_the_claim():
+    # a master id on a not_met row comes from a minority partial quote; it does not prove the full criterion
+    traced = p3("C/D band", {**row("c1", "Kubernetes", "not_met"), "master_id": "KPE-01"})
+    assert score.build_fixes(H(), [], [], traced)[0]["truthful"] is False
+    assert score.build_fixes(H(), [], [], CD)[0]["truthful"] is False
+
+
+def test_a_basic_not_met_criterion_becomes_a_qualification_fix():
+    fixes = score.build_fixes(H(), [], [], CD)
+    q = [f for f in fixes if f["kind"] == "qualification"]
+    assert [f["term"] for f in q] == ["c2", "c3", "c4", "c5"]                           # basic only; the preferred one is not a fix
+    assert q[0]["value"] == 300 and q[0]["truthful"] is False                  # no master evidence on the row
+    assert q[0]["action"] == 'Show "Kubernetes" in a role bullet if the master supports it'
+    assert not [f for f in score.build_fixes(H(), [], [], {"skipped": "--no-llm"}) if f["kind"] == "qualification"]
 
 
 # ---- coverage counts

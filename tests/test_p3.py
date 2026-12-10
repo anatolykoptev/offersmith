@@ -160,6 +160,13 @@ def test_a_skills_only_quote_caps_an_experience_criterion_at_partial():
     assert gr.check_sample({"results": [res("c1", "met", "Languages: Python, Go, SQL")]}, c[:1], both)["c1"]["status"] == "met"
 
 
+@pytest.mark.parametrize("bad", ["", "maybe", None])
+def test_a_missing_or_invalid_status_is_no_answer_not_a_not_met_vote(bad):
+    c = crit(("a", "basic", True))
+    out = gr.check_sample({"results": [{"id": "c1", "status": bad, "quote": ""}]}, c, RES)
+    assert out["c1"]["status"] == "no_answer" and gr.vote([out["c1"]["status"]] * 5, 5) == "undecided"
+
+
 def test_missing_answer_is_no_answer_not_a_crash():
     c = crit(("a", "basic", True), ("b", "basic", True))
     out = gr.check_sample({"results": [res("c1", "not_met")]}, c, RES)
@@ -400,7 +407,7 @@ def test_report_has_the_p3_block_above_the_keyword_sections(cache):
     rc, out = cli_run(cache, p3_runner(clean_line()), "--grade-samples", "3")
     assert rc == 0
     md = (out / "report.md").read_text()
-    assert "## P3 qualification grader" in md and md.index("## P3") < md.index("## Top fixes") < md.index("## Hard requirements")
+    assert "## P3 qualification grader" in md and md.index("## P3") < md.index("## Top fixes") < md.index("## Recruiter search terms")
     assert "A/B band" in md and "If this employer runs per-qualification grading" in md and "arXiv 2509.00462" in md
     assert "comfortable with ambiguity" in md.split("Not screenable")[1] and "Startup experience" in md
     d = json.loads((out / "report.json").read_text())

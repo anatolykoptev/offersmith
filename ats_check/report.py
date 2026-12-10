@@ -20,25 +20,6 @@ def to_json(d: dict) -> str:
     return json.dumps(d, indent=2, ensure_ascii=False, default=default)
 
 
-def coverage_text(cov: dict) -> str:
-    """Required coverage as the median over the extraction samples with its range, never one draw."""
-    if cov.get("required") is None:
-        return "no hard required keywords in the JD"
-    if cov.get("required_range"):
-        lo, hi = cov["required_range"]
-        return (f"required coverage {cov['required_median']}% median (range {lo}-{hi}% over {cov['samples']} extracted term lists; "
-                f"the consensus list below: {cov['required']}%)")
-    return f"required coverage {cov['required']}%"
-
-
-def addition_text(cov: dict) -> str:
-    """What the true additions are worth. It is not a ceiling: it prices only the add_it rows (a flat 0.7 each)
-    and neither a better placement of a term already present nor a fact the master words differently."""
-    if cov.get("required_achievable") is None:
-        return "n/a"
-    return f"{cov['required_achievable']}% if the listed true additions are made (not a ceiling)"
-
-
 def _cell(s, n=140) -> str:
     t = str(s or "-").replace("|", "/").replace("\n", " ")
     return t if len(t) <= n else t[:n - 3].rstrip() + "..."
@@ -117,8 +98,8 @@ def render_md(d: dict) -> str:
     ai = f"AI grade {v['ai_grade']} (advisory)" if v.get("ai_grade") else "AI screen not run"
     L.append(f"**Verdict: {v['label']}** - {v['why']}.  ")
     L.append(f"Parse {v['parse_pass']}/{v['parse_total']} checks pass ({v['parse_fail']} FAIL, {v['parse_warn']} WARN) | "
-             f"hard required keywords {cov['required_found']}/{cov['required_total']} found on the consensus list, {coverage_text(cov)} "
-             f"({addition_text(cov)}) | all hard {cov['overall']}% ({cov['overall_achievable']}% if the true additions are made) | soft evidenced {cov['soft_evidenced']}/{cov['soft_total']} (unweighted) | {ai}")
+             f"recruiter search terms found {cov['required_found']}/{cov['required_total']} (required) | "
+             f"soft evidenced {cov['soft_evidenced']}/{cov['soft_total']} | {ai}")
     L.append("")
     L.append("## Top fixes")
     for i, f in enumerate(d["fixes"][:5], 1):
@@ -142,7 +123,8 @@ def render_md(d: dict) -> str:
         for c in orc:
             L.append(f"- **{c['status']} {c['title']}**: " + "; ".join(c["evidence"]) + (f" Fix: {c['fix']}" if c["fix"] else ""))
     L.append("")
-    L.append("## Hard requirements (truth column)")
+    L.append("## Recruiter search terms (literal words a boolean search would use)")
+    L.append("Terms that are true for the candidate but missing from the parsed text come first, then gaps and rejected claims, then the terms already found.")
     rows = [r for r in d["requirements"] if not r.get("soft")]
     soft = [r for r in d["requirements"] if r.get("soft")]
     order = {"add_it": 0, "add_form": 1, "rejected": 2, "gap": 3, "ok": 4}
