@@ -519,7 +519,7 @@ Relevant Experience
 
 def test_experience_in_a_job_heading_is_not_a_qualification_section():
     # Mutation: criteria.py QUAL_HEAD, a bare "experience" alternative -> the duty bullet becomes "basic".
-    # Mutation: criteria.py _heading_kind, heading_text(...) -> the raw line: the "If..." bullets lose their section.
+    # Mutation: criteria.py _heading_kind, stem = t (no ellipsis strip) -> the "If..." bullets lose their section.
     kinds = {u.text: u.kind for u in cr.jd_units(EXPERIENCE_WORDS)}
     assert kinds["design memorable experiences for the portfolio"] == ""
     assert kinds["6+ years in event strategy or experiential marketing"] == "basic"
@@ -541,11 +541,39 @@ def test_experience_in_a_job_heading_is_not_a_qualification_section():
     ("You're Our Person If...", "basic"),
     ("You have\u2026", "basic"),
     ("Bonus points if...", "preferred"),
-    ("We can teach you the skills...", None),
+    ("Minimum Qualifications\u2026", "basic"),
+    ("We're looking for...", "basic"),
+    ("What we're looking for\u2026", "basic"),
+    ("And much more...", None),
+    ("What you'll do\u2026", None),
 ])
 def test_heading_kinds_for_experience_and_ellipsis_headings(line, kind):
-    # Mutation: criteria.py heading_text, drop the ELLIPSIS_HEAD check -> "We can teach you the skills..." becomes a basic heading.
+    # Mutation: criteria.py _heading_kind, `if stem != t and not kind:` -> `if False:`: "And much more..." becomes a
+    # heading that closes the section it sits in.
     assert cr._heading_kind(line) == kind
+
+
+def test_a_trailing_off_line_inside_a_qualification_list_keeps_the_section():
+    jd = "Requirements\n- 5+ years running large events\nAnd much more...\n- Budget ownership above $1M\n"
+    kinds = {u.text: u.kind for u in cr.jd_units(jd)}
+    assert kinds["budget ownership above $1m"] == "basic"
+
+
+def test_a_heading_glued_to_its_first_bullet_is_split():
+    # Mutation: criteria.py jd_units, `for part in _unglue(ln)` -> `for part in [ln]`: the glued requirements lose their section.
+    jd = ("What You'll Actually Be Doing- Plan and host community events\n- Build community spaces\n\n"
+          "You're Our Person If...- You have 6+ years in community management\n- You have grown an online community\n\n"
+          "A fast-paced team- that is how we work.\n")
+    kinds = {u.text: u.kind for u in cr.jd_units(jd)}
+    assert kinds["plan and host community events"] == ""
+    assert kinds["you have 6+ years in community management"] == "basic"
+    assert kinds["you have grown an online community"] == "basic"
+    assert "a fast-paced team- that is how we work." in kinds
+
+
+def test_these_attributes_describe_you_is_a_qualification_heading():
+    # Mutation: criteria.py QUAL_HEAD, drop "describes? you|" -> the heading is a plain one.
+    assert cr._heading_kind("These attributes best describe you") == "basic"
 
 
 def test_term_extractor_reads_an_ellipsis_heading_like_the_grader():

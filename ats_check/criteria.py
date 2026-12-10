@@ -74,16 +74,12 @@ def norm(s: str) -> str:
 
 PREF_HEAD = re.compile(r"nice to have|even better|preferred|bonus|desired|a plus|extra credit|great to have|ideal(?:ly)?", re.I)
 QUAL_HEAD = re.compile(r"requirements?|qualifications?|what you(?:'|\u2019)?ll? bring|what you bring|who you are|you have|you(?:'|\u2019)re|you bring|"
-                       r"minimum|basic|about you|looking for|must have|skills|"
+                       r"minimum|basic|about you|describes? you|looking for|must have|skills|"
                        # "experience" names a qualification heading only alone or with a qualifier: "The Experience" and
                        # "Experience Design & Innovation" describe the job, and a title line can carry the word too
                        r"^(?:(?:your|relevant|required|preferred|professional|work|prior|minimum) |education (?:and|&) )?experience"
                        r"(?: (?:and|&) (?:skills|qualifications|education)| required| requirements?)?$", re.I)
-TRAILING_ELLIPSIS = re.compile(r"\s*(?:\.{3}|…)$")
-# A trailing ellipsis ends a sentence, except on these whole-line heading forms ("You're our person if...")
-ELLIPSIS_HEAD = re.compile(r"^(?:you(?:'|\u2019)?re (?:\w+ ){0,3}if|you (?:have|bring|are|might be|will have)|"
-                           r"(?:we(?:'|\u2019)?re |we are )?looking for|ideally,? you(?: have)?|"
-                           r"(?:it(?:'|\u2019)?s a )?(?:bonus|plus|even better)(?: points)? if)$", re.I)
+TRAILING_ELLIPSIS = re.compile(r"\s*(?:\.{3}|\u2026)$")
 NEG = {"not", "no", "without", "never", "non", "cannot", "neither", "nor"}
 
 
@@ -93,25 +89,30 @@ class Unit:
     kind: str      # basic | preferred | "" (not in a qualification section)
 
 
-def heading_text(line: str) -> str:
-    """The line with a trailing ellipsis removed when what remains is a heading form ("You're our person if...");
-    any other line is returned as is, so a sentence ending in "..." still reads as a sentence. Shared with jd_reqs."""
-    m = TRAILING_ELLIPSIS.search(line)
-    if m and ELLIPSIS_HEAD.match(line[:m.start()].strip()):
-        return line[:m.start()].strip()
-    return line
-
-
 def _heading_kind(line: str) -> str | None:
-    """'basic' / 'preferred' / '' for a heading line, None when the line is not a heading."""
-    t = heading_text(line.strip().rstrip(":").strip())
-    if not t or BULLET.match(line) or len(t) > 70 or re.search(r"[.;!?]$", t):
+    """'basic' / 'preferred' / '' for a heading line, None when the line is not a heading.
+    A trailing ellipsis ("You're our person if...", "Minimum Qualifications…") is allowed only on a line the same
+    lexicon classifies as a qualification heading; any other line ending in one is a sentence, never a section end."""
+    t = line.strip().rstrip(":").strip()
+    stem = TRAILING_ELLIPSIS.sub("", t)
+    if not stem or BULLET.match(line) or len(stem) > 70 or re.search(r"[.;!?]$", stem):
         return None
-    if PREF_HEAD.search(t):
-        return "preferred"
-    if QUAL_HEAD.search(t):
-        return "basic"
-    return ""
+    kind = "preferred" if PREF_HEAD.search(stem) else "basic" if QUAL_HEAD.search(stem) else ""
+    if stem != t and not kind:
+        return None
+    return kind
+
+
+GLUED_HEAD = re.compile(r"^([^-\n]{3,70}?)-\s+(?=[A-Z])")
+
+
+def _unglue(line: str) -> list[str]:
+    """A heading glued to its first bullet by a scraper ("You're Our Person If...- You have 6+ years") becomes two
+    lines; anything else, including a hyphen inside a sentence, is left alone."""
+    m = GLUED_HEAD.match(line)
+    if m and not BULLET.match(line) and _heading_kind(m.group(1)) is not None:
+        return [m.group(1).rstrip(), "- " + line[m.end():]]
+    return [line]
 
 
 def jd_units(jd_text: str) -> list[Unit]:
@@ -119,7 +120,7 @@ def jd_units(jd_text: str) -> list[Unit]:
     A bullet marker or a blank line starts a unit, other lines join the unit above (a wrapped bullet). A heading is a
     short unmarked line followed by a bullet (or one that names a qualification section); a non-qualification heading
     ("What you'll do", "Why join") turns the kind off."""
-    lines = jd_text.splitlines()
+    lines = [part for ln in jd_text.splitlines() for part in _unglue(ln)]
     units: list[Unit] = []
     cur: list[str] = []
     kind = ""
