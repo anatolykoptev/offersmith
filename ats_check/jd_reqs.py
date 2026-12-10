@@ -6,6 +6,7 @@ import json
 import math
 import re
 from collections import Counter
+from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass, field, asdict
 from pathlib import Path
 
@@ -305,19 +306,25 @@ def consensus(jds: list[JD]) -> dict:
 
 
 def _llm_samples(text: str, groups, n: int, refresh: bool, runner) -> tuple[list[JD], list[dict], bool]:
-    jds, raws, all_cached, errors = [], [], True, []
-    for i in range(n):
+    def one(i: int):
         try:
             # a distinct cache key per sample: the same key would replay ONE draw n times
             data, cached = llm.cached_json("jd", [PROMPT_VERSION, text, f"sample={i}"], PROMPT + text, "haiku", refresh, runner)
         except llm.LLMError as e:
-            errors.append(str(e))
-            continue
-        all_cached &= cached
-        jd = from_llm_json(data, groups)
-        jd.knockouts = {**_knockouts(text), **{k: v for k, v in jd.knockouts.items() if v}}
-        jds.append(jd)
-        raws.append(data)
+            return False, None, False, str(e)
+        return True, data, cached, ""
+    # the samples are independent calls: run them together; map() keeps index order, so the consensus is the sequential one
+    jds, raws, all_cached, errors = [], [], True, []
+    with ThreadPoolExecutor(max_workers=min(n, 5)) as ex:
+        for ok, data, cached, err in ex.map(one, range(n)):    # one draw at a time, parsed before the next is taken: the first error in index order wins
+            if not ok:
+                errors.append(err)
+                continue
+            all_cached &= cached
+            jd = from_llm_json(data, groups)
+            jd.knockouts = {**_knockouts(text), **{k: v for k, v in jd.knockouts.items() if v}}
+            jds.append(jd)
+            raws.append(data)
     if len(jds) < max(1, math.ceil(n / 2)):
         raise llm.LLMError(f"only {len(jds)} of {n} extraction samples succeeded: {errors[:1]}")
     return jds, raws, all_cached
