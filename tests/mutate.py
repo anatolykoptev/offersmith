@@ -239,9 +239,11 @@ MUTANTS = [
     ("layout.py", '        if id(r) in in_band and _stem(r):', '        if id(r) in in_band:', f"{T}::test_a_date_row_in_the_footer_band_is_not_a_page_number", "digits alone are no running footer"),
     ("layout.py", ' and _stands_clear(r, by_page[r.page])):\n            r.role', '):\n            r.role', f"{T}::test_a_skills_row_that_is_only_a_number_in_the_footer_band_is_content", "a number in the band is a footer only when it stands clear of the body"),
     # ---- parallel LLM stages: wall time without changing a result
-    ("jd_reqs.py", "    with ThreadPoolExecutor(max_workers=min(n, 5)) as ex:\n        res = list(ex.map(one, range(n)))", "    res = [one(i) for i in range(n)]", f"{PL}::test_extraction_samples_run_concurrently_and_keep_index_order", "extraction samples run together"),
-    ("jd_reqs.py", "res = list(ex.map(one, range(n)))", "res = [f.result() for f in __import__('concurrent.futures').futures.as_completed([ex.submit(one, i) for i in range(n)])]", f"{PL}::test_extraction_samples_run_concurrently_and_keep_index_order", "samples are kept in index order, not completion order"),
+    ("jd_reqs.py", "    with ThreadPoolExecutor(max_workers=min(n, 5)) as ex:\n        for ok, data, cached, err in ex.map(one, range(n)):", "    if True:\n        for ok, data, cached, err in map(one, range(n)):", f"{PL}::test_extraction_samples_run_concurrently_and_keep_index_order", "extraction samples run together"),
+    ("jd_reqs.py", "in ex.map(one, range(n)):", "in (f.result() for f in __import__('concurrent.futures').futures.as_completed([ex.submit(one, i) for i in range(n)])):", f"{PL}::test_extraction_samples_run_concurrently_and_keep_index_order", "samples are kept in index order, not completion order"),
     ("cli.py", "ThreadPoolExecutor(max_workers=3)", "ThreadPoolExecutor(max_workers=1)", f"{PL}::test_the_screener_overlaps_extraction_and_the_grader_in_analyze", "analyze runs extraction, screen and P3 together"),
+    ("jd_reqs.py", "            if not ok:\n                errors.append(err)", "            if data is None:\n                errors.append(err)", f"{PL}::test_a_null_answer_is_not_a_failed_draw", "a null answer is not a failed draw"),
+    ("cli.py", "    overlap_p3 = not args.recriteria", "    overlap_p3 = True", f"{PL}::test_recriteria_leaves_the_pinned_file_alone_when_another_branch_raises", "--recriteria: P3 waits, a failing branch stops the run before the pin is rewritten"),
     ("llm.py", "    with _SELF_CHECK_LOCK:\n        return _self_check(runner)", "    return _self_check(runner)", f"{PL}::test_selfcheck_runs_the_canary_once_for_concurrent_callers", "self-check canary runs once across threads"),
 ]
 

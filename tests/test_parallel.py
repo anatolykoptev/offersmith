@@ -9,7 +9,7 @@ import types
 
 import pytest
 
-from ats_check import jd_reqs, llm
+from ats_check import cli, jd_reqs, llm
 from test_samples import AI_JSON, G, JD_TEXT, SAMPLES, V, cache, fake_claude, go  # noqa: F401  (fixtures)
 
 NAP = 0.2
@@ -40,19 +40,22 @@ def sample_key(text, i):
     return llm.CACHE / "llm" / f"jd-{key[:24]}.json"
 
 
-# Mutation: ats_check/jd_reqs.py:317-318 replace the ThreadPoolExecutor block with `res = [one(i) for i in range(n)]`;
-#           ats_check/jd_reqs.py:318 collect with as_completed instead of ex.map.
-def test_extraction_samples_run_concurrently_and_keep_index_order(cache):
-    g, arrivals, mu = Gauge(), [], threading.Lock()
+# Mutation: ats_check/jd_reqs.py:318-319 replace the ThreadPoolExecutor block with a plain `map(one, range(n))` loop;
+#           ats_check/jd_reqs.py:319 collect with as_completed instead of ex.map.
+def test_extraction_samples_run_concurrently_and_keep_index_order(cache, monkeypatch):
+    g, real = Gauge(), llm.cached_json
 
-    def runner(prompt, model, timeout=300):
-        with mu:
-            k = len(arrivals)
-            arrivals.append(k)
-        g.enter("jd")
-        time.sleep(NAP * (3 - k) / 3)         # the later a call arrives, the sooner it finishes: completion order is reversed
-        g.leave("jd")
-        return json.dumps(SAMPLES[k])
+    def by_sample(kind, key_parts, prompt, model, refresh=False, runner=None):
+        i = int(key_parts[-1].split("=")[1])      # the runner cannot see which sample it serves; the cache key can
+
+        def run(p, m, timeout=300):
+            g.enter("jd")
+            time.sleep(NAP * (3 - i) / 3)         # sample 0 finishes last: completion order is the reverse of index order, every time
+            g.leave("jd")
+            return json.dumps(SAMPLES[i])
+        return real(kind, key_parts, prompt, model, refresh, run)
+    monkeypatch.setattr(llm, "cached_json", by_sample)
+    runner = None
     jd = jd_reqs.extract(JD_TEXT, True, G, V, runner=runner, safe=True, samples=3)
     assert g.peak == 3                                                        # all three were in flight together
     by_index = [json.loads(sample_key(JD_TEXT, i).read_text()) for i in range(3)]
@@ -111,6 +114,7 @@ def test_the_screener_overlaps_extraction_and_the_grader_in_analyze(tmp_path, sl
 
 
 def test_a_failing_extraction_still_lets_the_other_branches_report(tmp_path, fake_claude, monkeypatch):
+    """Parity test (not a speed test): an extraction that fails with an LLMError reports as it did sequentially."""
     inner = llm.subprocess.run
 
     def run(argv, input=None, **kw):
@@ -121,3 +125,25 @@ def test_a_failing_extraction_still_lets_the_other_branches_report(tmp_path, fak
     d, _ = go(tmp_path)
     assert d["jd"]["source"] == "deterministic" and "LLM extraction unavailable" in d["jd"]["warnings"][0]
     assert d["ai"]["grade"] == "B" and d["p3"].get("criteria_file")
+
+
+# Mutation: ats_check/cli.py:118 `overlap_p3 = not args.recriteria` -> `overlap_p3 = True`.
+def test_recriteria_leaves_the_pinned_file_alone_when_another_branch_raises(tmp_path, fake_claude, monkeypatch):
+    go(tmp_path)                                                    # pins criteria-<sha>.yaml next to the JD
+    pins = sorted(tmp_path.glob("criteria-*.yaml"))
+    assert len(pins) == 1
+    before = pins[0].read_bytes()
+
+    def boom(*a, **k):
+        raise RuntimeError("screener crashed")
+    monkeypatch.setattr(cli.ai_mod, "screen", boom)
+    with pytest.raises(RuntimeError, match="screener crashed"):
+        go(tmp_path, "--recriteria")
+    assert pins[0].read_bytes() == before and not list(tmp_path.glob("*.bak"))      # on main the crash came before P3 touched the pin
+
+
+# Mutation: ats_check/jd_reqs.py:320 `if not ok:` -> `if data is None:`.
+def test_a_null_answer_is_not_a_failed_draw(cache):
+    """On main a decoded JSON `null` reached from_llm_json and raised there; it was never counted as a failed sample."""
+    with pytest.raises(AttributeError):
+        jd_reqs.extract(JD_TEXT, True, G, V, runner=lambda p, m, t=300: "null", safe=True, samples=3)

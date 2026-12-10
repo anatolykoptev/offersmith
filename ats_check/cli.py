@@ -113,11 +113,17 @@ def analyze(args) -> dict:
     # The three LLM branches read only the JD text, the parsed resume and the master, never each other's output, so they
     # run together and the wall time is the slowest one. Results are read in the sequential order, so an exception
     # surfaces from the same branch as before; match/coverage/knockouts/verdict need the JD terms and wait for them.
+    # --recriteria rewrites the pinned criteria file (with a .bak): P3 then waits for the other two, as before, so a
+    # failing branch stops the run before the pin is touched.
+    overlap_p3 = not args.recriteria
     with ThreadPoolExecutor(max_workers=3) as ex:
         f_jd = ex.submit(lambda: jd_reqs.extract(jd_text, not args.no_llm, groups, vocab, args.refresh, samples=args.samples))
         f_ai = ex.submit(run_ai)
-        f_p3 = ex.submit(p3_stage, args, jd_text, parsed, master)
-        jd, ai, p3 = f_jd.result(), f_ai.result(), f_p3.result()
+        f_p3 = ex.submit(p3_stage, args, jd_text, parsed, master) if overlap_p3 else None
+        jd, ai = f_jd.result(), f_ai.result()
+        p3 = f_p3.result() if f_p3 else None
+    if p3 is None:
+        p3 = p3_stage(args, jd_text, parsed, master)
     if master:
         jd.warnings += master.warnings
     results = match.match(jd, parsed, master, groups) if parsed else []

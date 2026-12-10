@@ -176,7 +176,7 @@ in the master evidence, which is quoted), `add the other form`, `gap, not added 
 
 ## Call order and wall time
 
-After the parse-health stage the three LLM branches (JD term extraction, the AI screen, P3 criteria + grader) read only the JD text, the parsed resume and the master, never each other's output, so they run at the same time; the wall time is the slowest branch, not the sum. Inside a branch the `--samples` extractions and the `--grade-samples` grader runs are parallel too. Matching, coverage, knock-outs, fixes and the verdict need the JD terms and run after. A branch that fails reports exactly as before. At most 3 + 1 + 5 `claude` processes run at once. Results do not change: the samples keep their index and the consensus is the sequential one.
+After the parse-health stage the three LLM branches (JD term extraction, the AI screen, P3 criteria + grader) read only the JD text, the parsed resume and the master, never each other's output, so they run at the same time; the wall time is the slowest branch, not the sum. Inside a branch the `--samples` extractions and the `--grade-samples` grader runs are parallel too. Matching, coverage, knock-outs, fixes and the verdict need the JD terms and run after. A branch that fails reports exactly as before. At most `--samples` (default 5) + 1 + `--grade-samples` (default 5) = 11 `claude -p` processes run at once (the +1 is the AI screen; the criteria call comes before the grader runs and only when no pin exists). With `--recriteria` P3 waits for the other two, so a failing branch stops the run before the pinned file is rewritten. Results do not change: the samples keep their index and the consensus is the sequential one.
 
 ## Safety of the LLM layers
 
