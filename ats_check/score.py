@@ -40,7 +40,7 @@ def build_fixes(h: Health, results: list[ReqResult], kos: list[dict], p3: dict |
     for r in _basic(p3, "not_met"):
         fixes.append({"value": 300, "kind": "qualification", "term": r["id"], "action": f'Show "{r["text"]}" in a role bullet if the master supports it',
                       "why": "basic qualification graded not met: the resume shows no line for it",
-                      "truthful": bool(r.get("master_id"))})     # true only when the master already has the evidence line
+                      "truthful": False})     # a not_met criterion is a question for the candidate: nothing here proves the master supports it
     fixes.sort(key=lambda f: -f["value"])
     seen, out = set(), []
     for f in fixes:

@@ -100,11 +100,8 @@ def check_sample(data, crit: list[Criterion], resume: Resume) -> dict[str, dict]
     out = {}
     for c in crit:
         r = by_id.get(c.id)
-        if r is None:
-            out[c.id] = {"status": "no_answer", "claimed": None, "quote": "", "grounded": False, "capped": False, "answered": False}
-            continue
-        raw = str(r.get("status", "")).strip().lower().replace(" ", "_").replace("-", "_")
-        if raw not in STATUSES:       # a missing or invalid status is no answer, never a not_met vote
+        raw = "" if r is None else str(r.get("status", "")).strip().lower().replace(" ", "_").replace("-", "_")
+        if raw not in STATUSES:       # no row, or a missing or invalid status: no answer, never a not_met vote
             out[c.id] = {"status": "no_answer", "claimed": None, "quote": "", "grounded": False, "capped": False, "answered": False}
             continue
         quote = str(r.get("quote") or "").strip()

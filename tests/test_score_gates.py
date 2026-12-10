@@ -82,9 +82,10 @@ def test_not_graded_reasons_are_distinct():
     assert "did not run" not in verdict(ran)["why"] and "failed" in verdict({"error": "boom"})["why"] and "skipped" in verdict({"skipped": "--no-llm"})["why"]
 
 
-def test_a_qualification_fix_is_truthful_only_with_master_evidence():
+def test_a_qualification_fix_never_certifies_the_claim():
+    # a master id on a not_met row comes from a minority partial quote; it does not prove the full criterion
     traced = p3("C/D band", {**row("c1", "Kubernetes", "not_met"), "master_id": "KPE-01"})
-    assert score.build_fixes(H(), [], [], traced)[0]["truthful"] is True
+    assert score.build_fixes(H(), [], [], traced)[0]["truthful"] is False
     assert score.build_fixes(H(), [], [], CD)[0]["truthful"] is False
 
 
