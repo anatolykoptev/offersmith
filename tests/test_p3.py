@@ -500,6 +500,34 @@ def test_jd_units_know_the_qualification_sections():
     assert kinds["build agents for customers and own them from design to launch"] == ""
 
 
+EXPERIENCE_WORDS = """Manager, Event Strategy & Experience Design
+
+The Experience
+You will lead events for a software company.
+
+Experience Design & Innovation
+- Design memorable experiences for the portfolio
+
+You're Our Person If...
+- 6+ years in event strategy or experiential marketing
+- Comfort using surveys to improve experiences
+
+Relevant Experience
+- Ran conferences for 1,000+ attendees
+"""
+
+
+def test_experience_in_a_job_heading_is_not_a_qualification_section():
+    # Mutation: criteria.py QUAL_HEAD, a bare "experience" alternative -> the duty bullet becomes "basic".
+    # Mutation: criteria.py _heading_kind, drop TRAILING_ELLIPSIS.sub -> the "If..." bullets lose their section.
+    kinds = {u.text: u.kind for u in cr.jd_units(EXPERIENCE_WORDS)}
+    assert kinds["design memorable experiences for the portfolio"] == ""
+    assert kinds["6+ years in event strategy or experiential marketing"] == "basic"
+    assert kinds["comfort using surveys to improve experiences"] == "basic"
+    assert kinds["ran conferences for 1,000+ attendees"] == "basic"
+    assert v("6+ years in event strategy or experiential marketing", EXPERIENCE_WORDS)[0]
+
+
 @pytest.mark.parametrize("text,ok", [
     ("5+ years of professional software development", True),
     ("Experience with Kubernetes", True),

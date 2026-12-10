@@ -74,7 +74,11 @@ def norm(s: str) -> str:
 
 PREF_HEAD = re.compile(r"nice to have|even better|preferred|bonus|desired|a plus|extra credit|great to have|ideal(?:ly)?", re.I)
 QUAL_HEAD = re.compile(r"requirements?|qualifications?|what you(?:'|\u2019)?ll? bring|what you bring|who you are|you have|you(?:'|\u2019)re|you bring|"
-                       r"minimum|basic|about you|looking for|must have|skills|experience", re.I)
+                       r"minimum|basic|about you|looking for|must have|skills|"
+                       # "experience" names a qualification heading only alone or with a qualifier: "The Experience" and
+                       # "Experience Design & Innovation" describe the job, and a title line can carry the word too
+                       r"^(?:your |relevant |required |preferred |professional |work )?experience(?: (?:and|&) (?:skills|qualifications))?$", re.I)
+TRAILING_ELLIPSIS = re.compile(r"\s*(?:\.{3}|…)$")
 NEG = {"not", "no", "without", "never", "non", "cannot", "neither", "nor"}
 
 
@@ -86,7 +90,7 @@ class Unit:
 
 def _heading_kind(line: str) -> str | None:
     """'basic' / 'preferred' / '' for a heading line, None when the line is not a heading."""
-    t = line.strip().rstrip(":").strip()
+    t = TRAILING_ELLIPSIS.sub("", line.strip().rstrip(":").strip())   # "You're our person if..." is a heading
     if not t or BULLET.match(line) or len(t) > 70 or re.search(r"[.;!?]$", t):
         return None
     if PREF_HEAD.search(t):
