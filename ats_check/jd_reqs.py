@@ -12,6 +12,7 @@ from pathlib import Path
 import yaml
 
 from . import llm
+from .criteria import heading_text
 from .forms import _is_acronym, is_expansion
 
 SYN_PATH = Path(__file__).with_name("synonyms.yaml")
@@ -166,7 +167,7 @@ PROPER_STOP = {"Equal Opportunity", "San Francisco", "New York", "United States"
 def _sections(text: str) -> list[tuple[str, str]]:
     cur, out = "mentioned", []
     for ln in text.splitlines():
-        s = ln.strip()
+        s = heading_text(ln.strip())      # "You have..." is a heading, as in criteria.jd_units
         if not s:
             continue
         short = len(s.split()) <= 9 and not s.endswith(".")

@@ -519,13 +519,40 @@ Relevant Experience
 
 def test_experience_in_a_job_heading_is_not_a_qualification_section():
     # Mutation: criteria.py QUAL_HEAD, a bare "experience" alternative -> the duty bullet becomes "basic".
-    # Mutation: criteria.py _heading_kind, drop TRAILING_ELLIPSIS.sub -> the "If..." bullets lose their section.
+    # Mutation: criteria.py _heading_kind, heading_text(...) -> the raw line: the "If..." bullets lose their section.
     kinds = {u.text: u.kind for u in cr.jd_units(EXPERIENCE_WORDS)}
     assert kinds["design memorable experiences for the portfolio"] == ""
     assert kinds["6+ years in event strategy or experiential marketing"] == "basic"
     assert kinds["comfort using surveys to improve experiences"] == "basic"
     assert kinds["ran conferences for 1,000+ attendees"] == "basic"
     assert v("6+ years in event strategy or experiential marketing", EXPERIENCE_WORDS)[0]
+
+
+@pytest.mark.parametrize("line,kind", [
+    ("Experience Required", "basic"),
+    ("Education and Experience", "basic"),
+    ("Experience & Education", "basic"),
+    ("Relevant Experience:", "basic"),
+    ("Skills & Experience", "basic"),
+    ("Preferred Experience", "preferred"),
+    ("The Experience", ""),
+    ("Experience Design & Innovation", ""),
+    ("Manager, Event Strategy & Experience Design", ""),
+    ("You're Our Person If...", "basic"),
+    ("You have\u2026", "basic"),
+    ("Bonus points if...", "preferred"),
+    ("We can teach you the skills...", None),
+])
+def test_heading_kinds_for_experience_and_ellipsis_headings(line, kind):
+    # Mutation: criteria.py heading_text, drop the ELLIPSIS_HEAD check -> "We can teach you the skills..." becomes a basic heading.
+    assert cr._heading_kind(line) == kind
+
+
+def test_term_extractor_reads_an_ellipsis_heading_like_the_grader():
+    # Mutation: jd_reqs.py _sections, heading_text(ln.strip()) -> ln.strip(): the Kubernetes line stays "mentioned".
+    from ats_check import jd_reqs
+    secs = dict((line, imp) for imp, line in jd_reqs._sections("You have...\n- Kubernetes in production\n"))
+    assert secs["- Kubernetes in production"] == "required"
 
 
 @pytest.mark.parametrize("text,ok", [

@@ -77,8 +77,13 @@ QUAL_HEAD = re.compile(r"requirements?|qualifications?|what you(?:'|\u2019)?ll? 
                        r"minimum|basic|about you|looking for|must have|skills|"
                        # "experience" names a qualification heading only alone or with a qualifier: "The Experience" and
                        # "Experience Design & Innovation" describe the job, and a title line can carry the word too
-                       r"^(?:your |relevant |required |preferred |professional |work )?experience(?: (?:and|&) (?:skills|qualifications))?$", re.I)
+                       r"^(?:(?:your|relevant|required|preferred|professional|work|prior|minimum) |education (?:and|&) )?experience"
+                       r"(?: (?:and|&) (?:skills|qualifications|education)| required| requirements?)?$", re.I)
 TRAILING_ELLIPSIS = re.compile(r"\s*(?:\.{3}|…)$")
+# A trailing ellipsis ends a sentence, except on these whole-line heading forms ("You're our person if...")
+ELLIPSIS_HEAD = re.compile(r"^(?:you(?:'|\u2019)?re (?:\w+ ){0,3}if|you (?:have|bring|are|might be|will have)|"
+                           r"(?:we(?:'|\u2019)?re |we are )?looking for|ideally,? you(?: have)?|"
+                           r"(?:it(?:'|\u2019)?s a )?(?:bonus|plus|even better)(?: points)? if)$", re.I)
 NEG = {"not", "no", "without", "never", "non", "cannot", "neither", "nor"}
 
 
@@ -88,9 +93,18 @@ class Unit:
     kind: str      # basic | preferred | "" (not in a qualification section)
 
 
+def heading_text(line: str) -> str:
+    """The line with a trailing ellipsis removed when what remains is a heading form ("You're our person if...");
+    any other line is returned as is, so a sentence ending in "..." still reads as a sentence. Shared with jd_reqs."""
+    m = TRAILING_ELLIPSIS.search(line)
+    if m and ELLIPSIS_HEAD.match(line[:m.start()].strip()):
+        return line[:m.start()].strip()
+    return line
+
+
 def _heading_kind(line: str) -> str | None:
     """'basic' / 'preferred' / '' for a heading line, None when the line is not a heading."""
-    t = TRAILING_ELLIPSIS.sub("", line.strip().rstrip(":").strip())   # "You're our person if..." is a heading
+    t = heading_text(line.strip().rstrip(":").strip())
     if not t or BULLET.match(line) or len(t) > 70 or re.search(r"[.;!?]$", t):
         return None
     if PREF_HEAD.search(t):
