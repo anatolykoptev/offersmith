@@ -74,7 +74,7 @@ def norm(s: str) -> str:
 
 PREF_HEAD = re.compile(r"nice to have|even better|preferred|bonus|desired|a plus|extra credit|great to have|ideal(?:ly)?", re.I)
 QUAL_HEAD = re.compile(r"requirements?|qualifications?|what you(?:'|\u2019)?ll? bring|what you bring|who you are|you have|you(?:'|\u2019)re|you bring|"
-                       r"minimum|basic|about you|describes? you|looking for|must have|skills|"
+                       r"minimum|basic|about you|describes? you$|looking for|must have|skills|"
                        # "experience" names a qualification heading only alone or with a qualifier: "The Experience" and
                        # "Experience Design & Innovation" describe the job, and a title line can carry the word too
                        r"^(?:(?:your|relevant|required|preferred|professional|work|prior|minimum) |education (?:and|&) )?experience"
@@ -103,14 +103,14 @@ def _heading_kind(line: str) -> str | None:
     return kind
 
 
-GLUED_HEAD = re.compile(r"^([^-\n]{3,70}?)-\s+(?=[A-Z])")
+GLUED_HEAD = re.compile(r"^([^-\n]{2,69}\S)-\s+(?=[A-Z])")   # no space before the dash: "If...- You"
 
 
 def _unglue(line: str) -> list[str]:
     """A heading glued to its first bullet by a scraper ("You're Our Person If...- You have 6+ years") becomes two
     lines; anything else, including a hyphen inside a sentence, is left alone."""
     m = GLUED_HEAD.match(line)
-    if m and not BULLET.match(line) and _heading_kind(m.group(1)) is not None:
+    if m and not BULLET.match(line) and _heading_kind(m.group(1)) in ("basic", "preferred"):
         return [m.group(1).rstrip(), "- " + line[m.end():]]
     return [line]
 

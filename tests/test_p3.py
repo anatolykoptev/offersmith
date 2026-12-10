@@ -554,18 +554,19 @@ def test_heading_kinds_for_experience_and_ellipsis_headings(line, kind):
 
 
 def test_a_trailing_off_line_inside_a_qualification_list_keeps_the_section():
-    jd = "Requirements\n- 5+ years running large events\nAnd much more...\n- Budget ownership above $1M\n"
+    # Mutation: criteria.py _heading_kind, `if stem != t and not kind:` -> `if False:`.
+    jd = "Requirements\n- 5+ years running large events\n\nAnd much more...\n- Budget ownership above $1M\n"
     kinds = {u.text: u.kind for u in cr.jd_units(jd)}
     assert kinds["budget ownership above $1m"] == "basic"
 
 
 def test_a_heading_glued_to_its_first_bullet_is_split():
     # Mutation: criteria.py jd_units, `for part in _unglue(ln)` -> `for part in [ln]`: the glued requirements lose their section.
-    jd = ("What You'll Actually Be Doing- Plan and host community events\n- Build community spaces\n\n"
-          "You're Our Person If...- You have 6+ years in community management\n- You have grown an online community\n\n"
-          "A fast-paced team- that is how we work.\n")
+    jd = ("You're Our Person If...- You have 6+ years in community management\n- You have grown an online community\n\n"
+          "A fast-paced team- that is how we work.\n\n"
+          "Requirements\n- Python in production\n\nKubernetes in production - AWS experience counts too.\n- Terraform in production\n")
     kinds = {u.text: u.kind for u in cr.jd_units(jd)}
-    assert kinds["plan and host community events"] == ""
+    assert kinds["terraform in production"] == "basic"
     assert kinds["you have 6+ years in community management"] == "basic"
     assert kinds["you have grown an online community"] == "basic"
     assert "a fast-paced team- that is how we work." in kinds
@@ -574,13 +575,7 @@ def test_a_heading_glued_to_its_first_bullet_is_split():
 def test_these_attributes_describe_you_is_a_qualification_heading():
     # Mutation: criteria.py QUAL_HEAD, drop "describes? you|" -> the heading is a plain one.
     assert cr._heading_kind("These attributes best describe you") == "basic"
-
-
-def test_term_extractor_reads_an_ellipsis_heading_like_the_grader():
-    # Mutation: jd_reqs.py _sections, heading_text(ln.strip()) -> ln.strip(): the Kubernetes line stays "mentioned".
-    from ats_check import jd_reqs
-    secs = dict((line, imp) for imp, line in jd_reqs._sections("You have...\n- Kubernetes in production\n"))
-    assert secs["- Kubernetes in production"] == "required"
+    assert cr._heading_kind("Our handbook describes your onboarding") == ""
 
 
 @pytest.mark.parametrize("text,ok", [

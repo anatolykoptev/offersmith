@@ -12,7 +12,6 @@ from pathlib import Path
 import yaml
 
 from . import llm
-from .criteria import TRAILING_ELLIPSIS
 from .forms import _is_acronym, is_expansion
 
 SYN_PATH = Path(__file__).with_name("synonyms.yaml")
@@ -170,9 +169,6 @@ def _sections(text: str) -> list[tuple[str, str]]:
         s = ln.strip()
         if not s:
             continue
-        stem = TRAILING_ELLIPSIS.sub("", s)   # "You have..." is a heading, as in criteria._heading_kind
-        if stem != s and (PREF_HEAD.search(stem) or REQ_HEAD.search(stem)):
-            s = stem
         short = len(s.split()) <= 9 and not s.endswith(".")
         if short and (STOP_HEAD.search(s) or ABOUT_HEAD.match(s)):
             cur = "stop"
