@@ -6,6 +6,7 @@ import json
 import math
 import re
 from collections import Counter
+from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass, field, asdict
 from pathlib import Path
 
@@ -305,13 +306,20 @@ def consensus(jds: list[JD]) -> dict:
 
 
 def _llm_samples(text: str, groups, n: int, refresh: bool, runner) -> tuple[list[JD], list[dict], bool]:
-    jds, raws, all_cached, errors = [], [], True, []
-    for i in range(n):
+    def one(i: int):
         try:
             # a distinct cache key per sample: the same key would replay ONE draw n times
             data, cached = llm.cached_json("jd", [PROMPT_VERSION, text, f"sample={i}"], PROMPT + text, "haiku", refresh, runner)
         except llm.LLMError as e:
-            errors.append(str(e))
+            return None, False, str(e)
+        return data, cached, ""
+    # the samples are independent calls: run them together; map() keeps index order, so the consensus is the sequential one
+    with ThreadPoolExecutor(max_workers=min(n, 5)) as ex:
+        res = list(ex.map(one, range(n)))
+    jds, raws, all_cached, errors = [], [], True, []
+    for data, cached, err in res:
+        if data is None:
+            errors.append(err)
             continue
         all_cached &= cached
         jd = from_llm_json(data, groups)

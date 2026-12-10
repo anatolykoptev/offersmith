@@ -15,6 +15,7 @@ import random
 import re
 import subprocess
 import tempfile
+import threading
 from pathlib import Path
 
 CACHE = Path(os.environ.get("ATS_CHECK_CACHE", Path.home() / ".cache" / "ats-check"))
@@ -78,8 +79,17 @@ def cli_version() -> str:
         return "unknown"
 
 
+_SELF_CHECK_LOCK = threading.Lock()
+
+
 def self_check(runner=run_claude) -> bool:
-    """True when the Read deny holds for this CLI version (cached per version). Fail closed."""
+    """True when the Read deny holds for this CLI version (cached per version). Fail closed.
+    Stages run on threads and each asks: the lock makes the first one run the canary and the rest read its marker."""
+    with _SELF_CHECK_LOCK:
+        return _self_check(runner)
+
+
+def _self_check(runner) -> bool:
     ver = cli_version()
     marker = CACHE / "llm-selfcheck" / (hashlib.sha256(ver.encode()).hexdigest()[:16] + ".json")
     try:

@@ -6,6 +6,7 @@ import hashlib
 import os
 import statistics
 import sys
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 from . import ai as ai_mod
@@ -100,21 +101,30 @@ def analyze(args) -> dict:
     master = master_mod.load_files(args.master, args.guard) if args.master else None
 
     H = hl.run(args.resume)
-    jd = jd_reqs.extract(jd_text, not args.no_llm, groups, vocab, args.refresh, samples=args.samples)
-    if master:
-        jd.warnings += master.warnings
     view = next((e for e in H.extractions if e.name == H.match_view), None)
     parsed = H.parsed.get(H.match_view)
     resume_text = view.text if view else ""
+
+    def run_ai():
+        if args.no_llm or not resume_text:
+            return None
+        return ai_mod.screen(jd_text, resume_text, args.refresh)
+
+    # The three LLM branches read only the JD text, the parsed resume and the master, never each other's output, so they
+    # run together and the wall time is the slowest one. Results are read in the sequential order, so an exception
+    # surfaces from the same branch as before; match/coverage/knockouts/verdict need the JD terms and wait for them.
+    with ThreadPoolExecutor(max_workers=3) as ex:
+        f_jd = ex.submit(lambda: jd_reqs.extract(jd_text, not args.no_llm, groups, vocab, args.refresh, samples=args.samples))
+        f_ai = ex.submit(run_ai)
+        f_p3 = ex.submit(p3_stage, args, jd_text, parsed, master)
+        jd, ai, p3 = f_jd.result(), f_ai.result(), f_p3.result()
+    if master:
+        jd.warnings += master.warnings
     results = match.match(jd, parsed, master, groups) if parsed else []
     cov = match.coverage(results) if results else {k: None for k in ("overall", "overall_achievable", "required", "required_achievable")} | {"found": 0, "total": 0, "required_found": 0, "required_total": 0, "soft_total": 0, "soft_evidenced": 0}
     if cov.get("required") is not None or cov.get("overall") is not None:
         cov.update(sample_coverage(jd, parsed, master, groups))
     kos = match.knockouts(jd, parsed, resume_text, master, groups) if parsed else []
-    ai = None
-    if not args.no_llm and resume_text:
-        ai = ai_mod.screen(jd_text, resume_text, args.refresh)
-    p3 = p3_stage(args, jd_text, parsed, master)
     fixes = score.build_fixes(H, results, kos, p3)
     verdict = score.verdict(H, kos, p3, ai)
     return {

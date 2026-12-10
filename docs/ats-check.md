@@ -59,7 +59,7 @@ real master in this repository. Keep your own outside the repository.
    digits alone are never a running footer.
 2. **JD requirements.** `claude -p --model haiku` extracts requirements (term, aliases, importance,
    knock-outs). One extraction is one draw: fresh extractions of one JD can list different terms and move the required
-   coverage of the same resume a lot. So it runs `--samples` times (a cache key per sample, in `~/.cache/ats-check/llm/`), keeps the terms
+   coverage of the same resume a lot. So it runs `--samples` times, all samples at once (a cache key per sample, in `~/.cache/ats-check/llm/`), keeps the terms
    listed by >= ceil(N/2) samples (aliases unioned; importance and soft/hard by majority) and stores that consensus list
    with its samples per JD in `~/.cache/ats-check/jdset/`, so a before/after run compares on one list. The resume is also
    matched against each sample's own list: `report.json` keeps the **median** required coverage with the **min-max range**
@@ -173,6 +173,10 @@ in the master evidence, which is quoted), `add the other form`, `gap, not added 
   career span); no such entry -> `review`. A years requirement without an area uses the career span and stays a human call.
   Location and clearance are surfaced for review, never decided.
 - Deterministic JD extraction (`--no-llm`) is noisier: read its term list before acting.
+
+## Call order and wall time
+
+After the parse-health stage the three LLM branches (JD term extraction, the AI screen, P3 criteria + grader) read only the JD text, the parsed resume and the master, never each other's output, so they run at the same time; the wall time is the slowest branch, not the sum. Inside a branch the `--samples` extractions and the `--grade-samples` grader runs are parallel too. Matching, coverage, knock-outs, fixes and the verdict need the JD terms and run after. A branch that fails reports exactly as before. At most 3 + 1 + 5 `claude` processes run at once. Results do not change: the samples keep their index and the consensus is the sequential one.
 
 ## Safety of the LLM layers
 

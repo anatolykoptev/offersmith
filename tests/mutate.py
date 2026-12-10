@@ -23,6 +23,7 @@ W = "tests/test_cli_wiring.py"
 P3 = "tests/test_p3.py"
 OR = "tests/test_openresume.py"
 T = "tests/test_layout_rows.py"
+PL = "tests/test_parallel.py"
 
 # (file, anchor, replacement, test selector, what it proves)
 MUTANTS = [
@@ -73,7 +74,7 @@ MUTANTS = [
     ("negation.py", "    return all(w in DENY_REST or re.fullmatch(r\"[\\d\\-.]+\", w) for w in rest)", "    return True", f"{N}::test_a_denied_longer_phrase_does_not_deny_the_word_it_starts_with", "minor: negation vetoes only a line that denies the term itself"),
     ("ai.py", ".replace(\"{resume}\", resume_text)", ".replace(\"{resume}\", \"\")", f"{S}::test_the_screener_prompt_carries_both_texts", "screener prompt carries the resume"),
     ("cli.py", "jd_reqs.extract(jd_text, not args.no_llm,", "jd_reqs.extract(jd_text, False,", f"{S}::test_cli_runs_the_llm_extraction_and_the_screener", "CLI wires the LLM extractor"),
-    ("cli.py", "        ai = ai_mod.screen(jd_text, resume_text, args.refresh)", "        ai = None", f"{S}::test_cli_runs_the_llm_extraction_and_the_screener", "CLI wires the AI screener"),
+    ("cli.py", "        return ai_mod.screen(jd_text, resume_text, args.refresh)", "        return None", f"{S}::test_cli_runs_the_llm_extraction_and_the_screener", "CLI wires the AI screener"),
     ("cli.py", "args.refresh, samples=args.samples)", "False, samples=args.samples)", f"{S}::test_cli_runs_the_llm_extraction_and_the_screener", "--refresh reaches the extractor"),
     ("cli.py", "ai_mod.screen(jd_text, resume_text, args.refresh)", "ai_mod.screen(jd_text, resume_text, False)", f"{S}::test_cli_runs_the_llm_extraction_and_the_screener", "--refresh reaches the screener"),
     ("score.py", "    elif risk:\n", "    elif False:\n", f"{G}::test_a_knockout_risk_outranks_an_ab_band", "knock-out risk verdict"),
@@ -237,6 +238,11 @@ MUTANTS = [
     ("layout.py", '            for j in scan:\n                if self.keys[j] == k:\n                    return j, j, EXACT\n            if len(k) >= 4:\n                for j in scan:\n                    if self.keys[j].startswith(k):\n                        return j, j, PREFIX\n', '', f"{T}::test_a_row_equal_to_a_visual_row_beats_a_join_that_starts_on_an_earlier_one", "an exact or head match of a row beats a join that starts on an earlier row"),
     ("layout.py", '        if id(r) in in_band and _stem(r):', '        if id(r) in in_band:', f"{T}::test_a_date_row_in_the_footer_band_is_not_a_page_number", "digits alone are no running footer"),
     ("layout.py", ' and _stands_clear(r, by_page[r.page])):\n            r.role', '):\n            r.role', f"{T}::test_a_skills_row_that_is_only_a_number_in_the_footer_band_is_content", "a number in the band is a footer only when it stands clear of the body"),
+    # ---- parallel LLM stages: wall time without changing a result
+    ("jd_reqs.py", "    with ThreadPoolExecutor(max_workers=min(n, 5)) as ex:\n        res = list(ex.map(one, range(n)))", "    res = [one(i) for i in range(n)]", f"{PL}::test_extraction_samples_run_concurrently_and_keep_index_order", "extraction samples run together"),
+    ("jd_reqs.py", "res = list(ex.map(one, range(n)))", "res = [f.result() for f in __import__('concurrent.futures').futures.as_completed([ex.submit(one, i) for i in range(n)])]", f"{PL}::test_extraction_samples_run_concurrently_and_keep_index_order", "samples are kept in index order, not completion order"),
+    ("cli.py", "ThreadPoolExecutor(max_workers=3)", "ThreadPoolExecutor(max_workers=1)", f"{PL}::test_the_screener_overlaps_extraction_and_the_grader_in_analyze", "analyze runs extraction, screen and P3 together"),
+    ("llm.py", "    with _SELF_CHECK_LOCK:\n        return _self_check(runner)", "    return _self_check(runner)", f"{PL}::test_selfcheck_runs_the_canary_once_for_concurrent_callers", "self-check canary runs once across threads"),
 ]
 
 
