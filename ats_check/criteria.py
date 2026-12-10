@@ -74,7 +74,12 @@ def norm(s: str) -> str:
 
 PREF_HEAD = re.compile(r"nice to have|even better|preferred|bonus|desired|a plus|extra credit|great to have|ideal(?:ly)?", re.I)
 QUAL_HEAD = re.compile(r"requirements?|qualifications?|what you(?:'|\u2019)?ll? bring|what you bring|who you are|you have|you(?:'|\u2019)re|you bring|"
-                       r"minimum|basic|about you|looking for|must have|skills|experience", re.I)
+                       r"minimum|basic|about you|describes? you$|looking for|must have|skills|"
+                       # "experience" names a qualification heading only alone or with a qualifier: "The Experience" and
+                       # "Experience Design & Innovation" describe the job, and a title line can carry the word too
+                       r"^(?:(?:your|relevant|required|preferred|professional|work|prior|minimum) |education (?:and|&) )?experience"
+                       r"(?: (?:and|&) (?:skills|qualifications|education)| required| requirements?)?$", re.I)
+TRAILING_ELLIPSIS = re.compile(r"\s*(?:\.{3}|\u2026)$")
 NEG = {"not", "no", "without", "never", "non", "cannot", "neither", "nor"}
 
 
@@ -85,15 +90,29 @@ class Unit:
 
 
 def _heading_kind(line: str) -> str | None:
-    """'basic' / 'preferred' / '' for a heading line, None when the line is not a heading."""
+    """'basic' / 'preferred' / '' for a heading line, None when the line is not a heading.
+    A trailing ellipsis ("You're our person if...", "Minimum Qualifications…") is allowed only on a line the same
+    lexicon classifies as a qualification heading; any other line ending in one is a sentence, never a section end."""
     t = line.strip().rstrip(":").strip()
-    if not t or BULLET.match(line) or len(t) > 70 or re.search(r"[.;!?]$", t):
+    stem = TRAILING_ELLIPSIS.sub("", t)
+    if not stem or BULLET.match(line) or len(stem) > 70 or re.search(r"[.;!?]$", stem):
         return None
-    if PREF_HEAD.search(t):
-        return "preferred"
-    if QUAL_HEAD.search(t):
-        return "basic"
-    return ""
+    kind = "preferred" if PREF_HEAD.search(stem) else "basic" if QUAL_HEAD.search(stem) else ""
+    if stem != t and not kind:
+        return None
+    return kind
+
+
+GLUED_HEAD = re.compile(r"^([^-\n]{2,69}\S)-\s+(?=[A-Z])")   # no space before the dash: "If...- You"
+
+
+def _unglue(line: str) -> list[str]:
+    """A heading glued to its first bullet by a scraper ("You're Our Person If...- You have 6+ years") becomes two
+    lines; anything else, including a hyphen inside a sentence, is left alone."""
+    m = GLUED_HEAD.match(line)
+    if m and not BULLET.match(line) and _heading_kind(m.group(1)) in ("basic", "preferred"):
+        return [m.group(1).rstrip(), "- " + line[m.end():]]
+    return [line]
 
 
 def jd_units(jd_text: str) -> list[Unit]:
@@ -101,7 +120,7 @@ def jd_units(jd_text: str) -> list[Unit]:
     A bullet marker or a blank line starts a unit, other lines join the unit above (a wrapped bullet). A heading is a
     short unmarked line followed by a bullet (or one that names a qualification section); a non-qualification heading
     ("What you'll do", "Why join") turns the kind off."""
-    lines = jd_text.splitlines()
+    lines = [part for ln in jd_text.splitlines() for part in _unglue(ln)]
     units: list[Unit] = []
     cur: list[str] = []
     kind = ""

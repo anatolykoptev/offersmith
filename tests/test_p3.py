@@ -500,6 +500,84 @@ def test_jd_units_know_the_qualification_sections():
     assert kinds["build agents for customers and own them from design to launch"] == ""
 
 
+EXPERIENCE_WORDS = """Manager, Event Strategy & Experience Design
+
+The Experience
+You will lead events for a software company.
+
+Experience Design & Innovation
+- Design memorable experiences for the portfolio
+
+You're Our Person If...
+- 6+ years in event strategy or experiential marketing
+- Comfort using surveys to improve experiences
+
+Relevant Experience
+- Ran conferences for 1,000+ attendees
+"""
+
+
+def test_experience_in_a_job_heading_is_not_a_qualification_section():
+    # Mutation: criteria.py QUAL_HEAD, a bare "experience" alternative -> the duty bullet becomes "basic".
+    # Mutation: criteria.py _heading_kind, stem = t (no ellipsis strip) -> the "If..." bullets lose their section.
+    kinds = {u.text: u.kind for u in cr.jd_units(EXPERIENCE_WORDS)}
+    assert kinds["design memorable experiences for the portfolio"] == ""
+    assert kinds["6+ years in event strategy or experiential marketing"] == "basic"
+    assert kinds["comfort using surveys to improve experiences"] == "basic"
+    assert kinds["ran conferences for 1,000+ attendees"] == "basic"
+    assert v("6+ years in event strategy or experiential marketing", EXPERIENCE_WORDS)[0]
+
+
+@pytest.mark.parametrize("line,kind", [
+    ("Experience Required", "basic"),
+    ("Education and Experience", "basic"),
+    ("Experience & Education", "basic"),
+    ("Relevant Experience:", "basic"),
+    ("Skills & Experience", "basic"),
+    ("Preferred Experience", "preferred"),
+    ("The Experience", ""),
+    ("Experience Design & Innovation", ""),
+    ("Manager, Event Strategy & Experience Design", ""),
+    ("You're Our Person If...", "basic"),
+    ("You have\u2026", "basic"),
+    ("Bonus points if...", "preferred"),
+    ("Minimum Qualifications\u2026", "basic"),
+    ("We're looking for...", "basic"),
+    ("What we're looking for\u2026", "basic"),
+    ("And much more...", None),
+    ("What you'll do\u2026", None),
+])
+def test_heading_kinds_for_experience_and_ellipsis_headings(line, kind):
+    # Mutation: criteria.py _heading_kind, `if stem != t and not kind:` -> `if False:`: "And much more..." becomes a
+    # heading that closes the section it sits in.
+    assert cr._heading_kind(line) == kind
+
+
+def test_a_trailing_off_line_inside_a_qualification_list_keeps_the_section():
+    # Mutation: criteria.py _heading_kind, `if stem != t and not kind:` -> `if False:`.
+    jd = "Requirements\n- 5+ years running large events\n\nAnd much more...\n- Budget ownership above $1M\n"
+    kinds = {u.text: u.kind for u in cr.jd_units(jd)}
+    assert kinds["budget ownership above $1m"] == "basic"
+
+
+def test_a_heading_glued_to_its_first_bullet_is_split():
+    # Mutation: criteria.py jd_units, `for part in _unglue(ln)` -> `for part in [ln]`: the glued requirements lose their section.
+    jd = ("You're Our Person If...- You have 6+ years in community management\n- You have grown an online community\n\n"
+          "A fast-paced team- that is how we work.\n\n"
+          "Requirements\n- Python in production\n\nKubernetes in production - AWS experience counts too.\n- Terraform in production\n")
+    kinds = {u.text: u.kind for u in cr.jd_units(jd)}
+    assert kinds["terraform in production"] == "basic"
+    assert kinds["you have 6+ years in community management"] == "basic"
+    assert kinds["you have grown an online community"] == "basic"
+    assert "a fast-paced team- that is how we work." in kinds
+
+
+def test_these_attributes_describe_you_is_a_qualification_heading():
+    # Mutation: criteria.py QUAL_HEAD, drop "describes? you|" -> the heading is a plain one.
+    assert cr._heading_kind("These attributes best describe you") == "basic"
+    assert cr._heading_kind("Our handbook describes your onboarding") == ""
+
+
 @pytest.mark.parametrize("text,ok", [
     ("5+ years of professional software development", True),
     ("Experience with Kubernetes", True),
