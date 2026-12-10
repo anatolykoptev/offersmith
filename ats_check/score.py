@@ -6,7 +6,7 @@ from .jd_reqs import IMPORTANCE_W
 from .match import ReqResult
 
 
-def build_fixes(h: Health, results: list[ReqResult], kos: list[dict]) -> list[dict]:
+def build_fixes(h: Health, results: list[ReqResult], kos: list[dict], p3: dict | None = None) -> list[dict]:
     fixes: list[dict] = []
     for c in h.checks:
         if c.status == FAIL:
@@ -37,6 +37,9 @@ def build_fixes(h: Health, results: list[ReqResult], kos: list[dict]) -> list[di
         if k["status"] in ("risk", "add_it"):
             fixes.append({"value": 200 if k["status"] == "risk" else 150, "kind": "knockout", "action": f"{k['kind']}: {k['requirement']} - {k['note']}",
                           "why": "knock-out filters reject before any ranking", "truthful": k["status"] == "add_it"})
+    for r in _basic(p3, "not_met"):
+        fixes.append({"value": 300, "kind": "qualification", "term": r["id"], "action": f'Show "{r["text"]}" in a role bullet if the master supports it',
+                      "why": "basic qualification graded not met: the resume shows no line for it", "truthful": True})
     fixes.sort(key=lambda f: -f["value"])
     seen, out = set(), []
     for f in fixes:
@@ -47,32 +50,48 @@ def build_fixes(h: Health, results: list[ReqResult], kos: list[dict]) -> list[di
     return out
 
 
-def verdict(h: Health, cov: dict, kos: list[dict], ai: dict | None) -> dict:
+def _basic(p3: dict | None, *statuses: str) -> list[dict]:
+    """Basic, screenable P3 criteria whose voted status is one of `statuses` (a skipped or errored P3 has none)."""
+    if not p3 or p3.get("skipped") or p3.get("error"):
+        return []
+    return [r for r in p3.get("rows", []) if r.get("screenable") and r.get("level") == "basic" and r.get("status") in statuses]
+
+
+def _names(rows: list[dict], n: int = 3) -> str:
+    return "; ".join(f'"{r["text"]}"' for r in rows[:n])
+
+
+def verdict(h: Health, kos: list[dict], p3: dict | None, ai: dict | None) -> dict:
+    """Label from parse health, knock-outs and the P3 qualification grader band. No keyword percent: the platforms
+    that rank do it by reading each qualification against the parsed text, not by a keyword score."""
     statuses = [c.status for c in h.checks]
     n_pass = statuses.count(PASS)
     fails = [c.title for c in h.checks if c.status == FAIL]
     risk = [k for k in kos if k["status"] == "risk"]
-    req = cov.get("required_median", cov.get("required"))
     gates = [k for k in kos if k["kind"] == "years" and k["status"] in ("review", "unknown")]
+    band = p3.get("band") if p3 and not p3.get("skipped") and not p3.get("error") else None
     if fails:
         label = "FIX PARSING FIRST"
         why = "parse FAIL: " + "; ".join(fails[:3])
     elif risk:
         label = "KNOCK-OUT RISK"
         why = "; ".join(f"{k['kind']}: {k['note']}" for k in risk[:2])
-    elif req is None and cov.get("overall") is not None:
-        label, why = "NO REQUIRED KEYWORDS", f"the JD lists no hard required keyword; preferred/mentioned ones cover {cov['overall']}%"
-    elif req is None:
-        label, why = "NO REQUIREMENTS FOUND", "the JD yielded no requirements; check the JD text"
-    elif req >= 80 and gates:
-        label = "STRONG KEYWORDS, YEARS GATE TO CHECK"
-        why = "required keywords are well covered, but the JD's years requirement is not confirmed by the resume: " + "; ".join(f"{k['requirement']} ({k['note']})" for k in gates[:2])
-    elif req >= 80:
-        label, why = "STRONG MATCH", "required keywords are well covered and well placed"
-    elif req >= 60:
-        label, why = "MODERATE MATCH", "room to move up with true additions"
+    elif band == "A/B band" and gates:
+        label = "QUALIFICATIONS SHOWN, YEARS TO CHECK"
+        why = "every basic qualification is shown, but the JD's years requirement is not confirmed by the resume: " + "; ".join(f"{k['requirement']} ({k['note']})" for k in gates[:2])
+    elif band == "A/B band":
+        label, why = "QUALIFICATIONS SHOWN", "every basic qualification is met with a quoted resume line"
+    elif band == "C/D band":
+        label = "QUALIFICATIONS MISSING"
+        miss = _basic(p3, "not_met")
+        why = "basic qualification not shown: " + _names(miss) if miss else "a basic qualification is not shown"
+    elif band == "band undecided":
+        label = "QUALIFICATIONS UNCLEAR"
+        unclear = _basic(p3, "partial", "undecided")
+        why = "basic qualification only partly shown or undecided: " + _names(unclear) if unclear else "basic qualifications are only partly shown or undecided"
     else:
-        label, why = "WEAK MATCH", "required keywords are thin; some may be genuine gaps"
-    return {"label": label, "why": why, "parse_pass": n_pass, "parse_total": len(statuses),
+        reason = (p3 or {}).get("error") or ((p3 or {}).get("skipped") and f"skipped ({p3['skipped']})") or "not run"
+        label, why = "PARSE OK, NOT GRADED", f"parsing passes; the qualification grader did not run: {reason}"
+    return {"label": label, "why": why, "band": band, "parse_pass": n_pass, "parse_total": len(statuses),
             "parse_fail": len(fails), "parse_warn": statuses.count(WARN),
             "ai_grade": (ai or {}).get("grade") if ai and "error" not in ai else None}

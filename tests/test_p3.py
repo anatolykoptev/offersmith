@@ -400,7 +400,7 @@ def test_report_has_the_p3_block_above_the_keyword_sections(cache):
     rc, out = cli_run(cache, p3_runner(clean_line()), "--grade-samples", "3")
     assert rc == 0
     md = (out / "report.md").read_text()
-    assert "## P3 qualification grader" in md and md.index("## P3") < md.index("## Top fixes") < md.index("## Hard requirements")
+    assert "## P3 qualification grader" in md and md.index("## P3") < md.index("## Top fixes") < md.index("## Recruiter search terms")
     assert "A/B band" in md and "If this employer runs per-qualification grading" in md and "arXiv 2509.00462" in md
     assert "comfortable with ambiguity" in md.split("Not screenable")[1] and "Startup experience" in md
     d = json.loads((out / "report.json").read_text())

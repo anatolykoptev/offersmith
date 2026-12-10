@@ -115,8 +115,8 @@ def analyze(args) -> dict:
     if not args.no_llm and resume_text:
         ai = ai_mod.screen(jd_text, resume_text, args.refresh)
     p3 = p3_stage(args, jd_text, parsed, master)
-    fixes = score.build_fixes(H, results, kos)
-    verdict = score.verdict(H, cov, kos, ai)
+    fixes = score.build_fixes(H, results, kos, p3)
+    verdict = score.verdict(H, kos, p3, ai)
     return {
         "inputs": {"resume": str(args.resume), "resume_name": args.resume.name, "jd_label": label, "master": str(args.master) if args.master else None,
                    "jd_sha256": hashlib.sha256(jd_text.encode()).hexdigest()[:16]},
@@ -171,9 +171,7 @@ def main(argv=None) -> int:
         (out / "stability.json").write_text(grade_mod.to_json(st))
         print(report.stability_text(st))
     v = d["verdict"]
-    cov = d["coverage"]
-    print(f"{v['label']}: {v['why']}\nparse {v['parse_pass']}/{v['parse_total']}  {report.coverage_text(cov)}"
-          f" ({report.addition_text(cov)})  AI {v['ai_grade'] or '-'}\n{report.p3_line(d['p3'])}\n-> {out}/report.md")
+    print(f"{v['label']}: {v['why']}\nparse {v['parse_pass']}/{v['parse_total']}  AI {v['ai_grade'] or '-'}\n{report.p3_line(d['p3'])}\n-> {out}/report.md")
     return 0
 
 
