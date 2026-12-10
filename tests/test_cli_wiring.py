@@ -70,3 +70,13 @@ def test_the_summary_and_the_verdict_line_carry_no_coverage_percent(tmp_path, ca
     assert "%" not in first + second and "coverage" not in (first + second).lower()
     assert "%" not in md.split("## Top fixes")[0].split("**Verdict")[1] and "coverage" in d    # the number stays in report.json
     assert "## Recruiter search terms (literal words a boolean search would use)" in md
+
+
+def test_a_multiline_p3_error_keeps_the_summary_two_lines_and_stability_after_it(monkeypatch, tmp_path, capsys):
+    stub = {"error": "criteria step failed: line one\nline two", "stability": {"k": 1, "n": 1, "band_flip_rate": 0.0, "bands": {}, "criteria": []}}
+    monkeypatch.setattr(cli, "p3_stage", lambda *a, **k: stub)
+    monkeypatch.setattr(cli.jd_reqs, "extract", lambda *a, **k: jr.JD(requirements=[], knockouts={}))
+    assert cli.main(["--resume", str(FX / "clean.pdf"), "--jd", str(FX / "jd.txt"), "--no-llm", "--out", str(tmp_path / "o")]) == 0
+    lines = capsys.readouterr().out.splitlines()
+    assert lines[0].startswith("PARSE OK, NOT GRADED: ") and "line two" in lines[0] and lines[1].startswith("parse ")
+    assert lines[-1].startswith("P3 stability")

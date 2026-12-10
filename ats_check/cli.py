@@ -42,8 +42,8 @@ def build_parser() -> argparse.ArgumentParser:
 
 
 def sample_coverage(jd, parsed, master, groups) -> dict:
-    """Required coverage of the SAME resume against each extraction's own term list: the median is the
-    number the verdict uses, the range is how much the extraction alone moves it."""
+    """Required coverage of the SAME resume against each extraction's own term list: the median and the
+    range are kept in report.json only (the verdict no longer uses them); the range is how much the extraction alone moves it."""
     if len(jd.samples) < 2 or not parsed:
         return {}
     per = [match.coverage(match.match(sj, parsed, master, groups))["required"] for sj in jd.samples]
@@ -169,9 +169,11 @@ def main(argv=None) -> int:
     st = d["p3"].get("stability")
     if st:
         (out / "stability.json").write_text(grade_mod.to_json(st))
-        print(report.stability_text(st))
     v = d["verdict"]
-    print(f"{v['label']}: {v['why']}\nparse {v['parse_pass']}/{v['parse_total']}  AI {v['ai_grade'] or '-'}\n{report.p3_line(d['p3'])}\n-> {out}/report.md")
+    head = " ".join(f"{v['label']}: {v['why']}".split())     # one line: a multiline reason must not push `parse N/M` off line 2
+    print(f"{head}\nparse {v['parse_pass']}/{v['parse_total']}  AI {v['ai_grade'] or '-'}\n{report.p3_line(d['p3'])}\n-> {out}/report.md")
+    if st:
+        print(report.stability_text(st))
     return 0
 
 

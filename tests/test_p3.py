@@ -160,6 +160,13 @@ def test_a_skills_only_quote_caps_an_experience_criterion_at_partial():
     assert gr.check_sample({"results": [res("c1", "met", "Languages: Python, Go, SQL")]}, c[:1], both)["c1"]["status"] == "met"
 
 
+@pytest.mark.parametrize("bad", ["", "maybe", None])
+def test_a_missing_or_invalid_status_is_no_answer_not_a_not_met_vote(bad):
+    c = crit(("a", "basic", True))
+    out = gr.check_sample({"results": [{"id": "c1", "status": bad, "quote": ""}]}, c, RES)
+    assert out["c1"]["status"] == "no_answer" and gr.vote([out["c1"]["status"]] * 5, 5) == "undecided"
+
+
 def test_missing_answer_is_no_answer_not_a_crash():
     c = crit(("a", "basic", True), ("b", "basic", True))
     out = gr.check_sample({"results": [res("c1", "not_met")]}, c, RES)

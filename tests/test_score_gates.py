@@ -76,11 +76,23 @@ def test_ab_band_is_held_while_the_years_gate_is_open(status):
     assert verdict(AB, [{**ko, "status": "ok"}])["label"] == "QUALIFICATIONS SHOWN"
 
 
+def test_not_graded_reasons_are_distinct():
+    ran = {"band": "no basic screenable criteria", "rows": []}
+    assert verdict(ran)["label"] == "PARSE OK, NOT GRADED" and "no basic screenable criterion" in verdict(ran)["why"]
+    assert "did not run" not in verdict(ran)["why"] and "failed" in verdict({"error": "boom"})["why"] and "skipped" in verdict({"skipped": "--no-llm"})["why"]
+
+
+def test_a_qualification_fix_is_truthful_only_with_master_evidence():
+    traced = p3("C/D band", {**row("c1", "Kubernetes", "not_met"), "master_id": "KPE-01"})
+    assert score.build_fixes(H(), [], [], traced)[0]["truthful"] is True
+    assert score.build_fixes(H(), [], [], CD)[0]["truthful"] is False
+
+
 def test_a_basic_not_met_criterion_becomes_a_qualification_fix():
     fixes = score.build_fixes(H(), [], [], CD)
     q = [f for f in fixes if f["kind"] == "qualification"]
     assert [f["term"] for f in q] == ["c2", "c3", "c4", "c5"]                           # basic only; the preferred one is not a fix
-    assert q[0]["value"] == 300 and q[0]["truthful"] is True
+    assert q[0]["value"] == 300 and q[0]["truthful"] is False                  # no master evidence on the row
     assert q[0]["action"] == 'Show "Kubernetes" in a role bullet if the master supports it'
     assert not [f for f in score.build_fixes(H(), [], [], {"skipped": "--no-llm"}) if f["kind"] == "qualification"]
 

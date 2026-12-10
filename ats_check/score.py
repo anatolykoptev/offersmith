@@ -39,7 +39,8 @@ def build_fixes(h: Health, results: list[ReqResult], kos: list[dict], p3: dict |
                           "why": "knock-out filters reject before any ranking", "truthful": k["status"] == "add_it"})
     for r in _basic(p3, "not_met"):
         fixes.append({"value": 300, "kind": "qualification", "term": r["id"], "action": f'Show "{r["text"]}" in a role bullet if the master supports it',
-                      "why": "basic qualification graded not met: the resume shows no line for it", "truthful": True})
+                      "why": "basic qualification graded not met: the resume shows no line for it",
+                      "truthful": bool(r.get("master_id"))})     # true only when the master already has the evidence line
     fixes.sort(key=lambda f: -f["value"])
     seen, out = set(), []
     for f in fixes:
@@ -90,8 +91,15 @@ def verdict(h: Health, kos: list[dict], p3: dict | None, ai: dict | None) -> dic
         unclear = _basic(p3, "partial", "undecided")
         why = "basic qualification only partly shown or undecided: " + _names(unclear) if unclear else "basic qualifications are only partly shown or undecided"
     else:
-        reason = (p3 or {}).get("error") or ((p3 or {}).get("skipped") and f"skipped ({p3['skipped']})") or "not run"
-        label, why = "PARSE OK, NOT GRADED", f"parsing passes; the qualification grader did not run: {reason}"
+        label = "PARSE OK, NOT GRADED"
+        if p3 and p3.get("error"):
+            why = f"parsing passes; the qualification grader failed: {p3['error']}"
+        elif p3 and p3.get("skipped"):
+            why = f"parsing passes; the qualification grader did not run (skipped: {p3['skipped']})"
+        elif p3 and p3.get("band"):
+            why = "parsing passes; the qualification grader ran but the JD has no basic screenable criterion to grade"
+        else:
+            why = "parsing passes; the qualification grader did not run"
     return {"label": label, "why": why, "band": band, "parse_pass": n_pass, "parse_total": len(statuses),
             "parse_fail": len(fails), "parse_warn": statuses.count(WARN),
             "ai_grade": (ai or {}).get("grade") if ai and "error" not in ai else None}

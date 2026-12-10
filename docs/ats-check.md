@@ -62,8 +62,8 @@ real master in this repository. Keep your own outside the repository.
    coverage of the same resume a lot. So it runs `--samples` times (a cache key per sample, in `~/.cache/ats-check/llm/`), keeps the terms
    listed by >= ceil(N/2) samples (aliases unioned; importance and soft/hard by majority) and stores that consensus list
    with its samples per JD in `~/.cache/ats-check/jdset/`, so a before/after run compares on one list. The resume is also
-   matched against each sample's own list: the report shows the **median** required coverage with the **min-max range**,
-   and the verdict uses the median. LLM aliases are kept only when
+   matched against each sample's own list: `report.json` keeps the **median** required coverage with the **min-max range**
+   (the verdict does not use them). LLM aliases are kept only when
    verifiable (acronym/expansion, same synonym group, more specific phrase): "CRM" is not an alias of
    "Hubspot". Fallback: a deterministic extractor (headings give importance; noisier).
 3. **Match** against the text the machine parsed (not the PDF): whole-word, hyphen/plural tolerant,
@@ -140,20 +140,21 @@ in the master evidence, which is quoted), `add the other form`, `gap, not added 
   and titles. They get their own report section ("evidenced in a role bullet?") with zero weight.
 - Coverage (hard requirements only) = importance-weighted mean of those credits, in whole percent, reported for the resume as
   is and "if the listed true additions are made" (every `TRUE, ADD IT` item at 0.7; not a ceiling). Required-only and
-  overall are both shown. No decimals: the weights are judgment, not measurement.
+  overall are both kept in `report.json` only; the verdict and the printed summary do not use them. No decimals: the weights are judgment, not measurement.
 - Verdict order: parse FAIL -> `FIX PARSING FIRST`; a knock-out marked `risk` -> `KNOCK-OUT RISK`; else the P3 band (step 5),
   with no keyword percent anywhere in it: `A/B band` -> `QUALIFICATIONS SHOWN`; `C/D band` -> `QUALIFICATIONS MISSING` (the reason names up
   to three basic criteria that are `not_met`); `band undecided` -> `QUALIFICATIONS UNCLEAR` (the reason names the partial or undecided ones);
-  P3 skipped (`--no-llm`, no resume text) or errored -> `PARSE OK, NOT GRADED` with the reason. `QUALIFICATIONS SHOWN` is held at
+  P3 skipped (`--no-llm`, no resume text), errored, or run with no basic screenable criterion in the JD -> `PARSE OK, NOT GRADED` with the matching reason. `QUALIFICATIONS SHOWN` is held at
   `QUALIFICATIONS SHOWN, YEARS TO CHECK` while a JD years requirement is `review` or `unknown`. Why: in 2026 the ranking platforms read each
   qualification against the parsed text; none documents rejecting on a keyword score. The stdout summary and the report's verdict line print
   no coverage percent; `coverage` stays in `report.json`.
 - The report section "Recruiter search terms (literal words a boolean search would use)" lists first the terms that are true for the
   candidate and missing from the text (`TRUE, ADD IT`, the other form), then gaps and rejected claims, then the terms found: recruiters still
   run literal boolean searches.
-- Fix ranking: parse FAIL (1000) > conflict (900) > a basic P3 criterion `not_met` (300, `Show "<criterion>" in a role bullet if the master supports it`) > knock-out risk/add (200/150) > true additions
-  (40 x importance x gain) > other-form (14 x importance) > use-in-role (10 x importance) >
-  stuffing (20) > parse WARN (30).
+- Fix ranking: fixes sort by descending value. Values: parse FAIL 1000, conflict 900, a basic P3 criterion `not_met` 300
+  (`Show "<criterion>" in a role bullet if the master supports it`; marked truthful only when the P3 row traces to a master bullet),
+  knock-out risk 200, knock-out add 150, true additions 40 x importance x gain, other-form 14 x importance, use-in-role 10 x importance,
+  stuffing 20, parse WARN 30.
 
 ## What the output can and cannot be trusted for
 
